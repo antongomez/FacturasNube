@@ -10,12 +10,15 @@ use FacturaScripts\Core\Tools;
 use FacturaScripts\Core\Where;
 use FacturaScripts\Dinamic\Model\ArchivoNube;
 use FacturaScripts\Dinamic\Model\FacturaCliente;
+use FacturaScripts\Plugins\FacturasNube\Lib\Nube\CloudProvider;
 use FacturaScripts\Plugins\FacturasNube\Lib\Nube\Config;
 use FacturaScripts\Plugins\FacturasNube\Lib\Nube\GoogleDrive;
 use FacturaScripts\Plugins\FacturasNube\Lib\Sincronizador;
+use FacturaScripts\Plugins\FacturasNube\Model\CuentaNube;
 use FacturaScripts\Test\Traits\LogErrorsTrait;
 use FacturaScripts\Test\Traits\RandomDataTrait;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 final class SincronizadorTest extends TestCase
 {
@@ -52,6 +55,10 @@ final class SincronizadorTest extends TestCase
         Tools::settingsSet(Config::GROUP, 'al_borrar', Config::ON_DELETE_TRASH);
         Tools::settingsSet(Config::GROUP, 'carpeta_raiz', '');
         Tools::settingsSet(Config::GROUP, 'carpeta_nombre', 'carpeta-de-prueba');
+
+        // nunca usamos la cuenta guardada: si la instalación tiene una conectada,
+        // syncOne() y syncPending() subirían archivos de verdad a su Drive
+        $this->useProvider(new GoogleDrive(new CuentaNube()));
     }
 
     protected function tearDown(): void
@@ -59,9 +66,9 @@ final class SincronizadorTest extends TestCase
         foreach ($this->settingsBackup as $key => $value) {
             Tools::settingsSet(Config::GROUP, $key, $value);
         }
-        Tools::settingsSet(Config::GROUP, 'activo', false);
         Tools::settingsSave();
         Tools::settingsClear();
+        Sincronizador::clearProviders();
 
         $this->logErrors();
     }
@@ -409,6 +416,15 @@ final class SincronizadorTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdf, 'not-a-pdf');
 
         $this->deleteInvoice($invoice);
+    }
+
+    /** Sustituye el proveedor que Sincronizador cachea por uno controlado por el test. */
+    private function useProvider(CloudProvider $provider): void
+    {
+        Sincronizador::clearProviders();
+        $property = new ReflectionProperty(Sincronizador::class, 'providers');
+        $property->setAccessible(true);
+        $property->setValue(null, [GoogleDrive::SERVICE => $provider]);
     }
 
     private function findRow(FacturaCliente $invoice): ?ArchivoNube

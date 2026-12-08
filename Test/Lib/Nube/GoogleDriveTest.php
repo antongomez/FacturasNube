@@ -80,14 +80,18 @@ final class GoogleDriveTest extends TestCase
         $this->assertFalse($account->hasScope(Config::SCOPE_FULL), 'wider-scope-assumed');
     }
 
-    public function testIsNotConnectedWithoutAccount(): void
+    public function testIsConnectedOnlyWithRefreshToken(): void
     {
-        $account = CuentaNube::forService(GoogleDrive::SERVICE);
-        $this->assertNull($account, 'unexpected-account-in-test-database');
-
-        $drive = new GoogleDrive();
-        $this->assertFalse($drive->isConnected(), 'connected-without-account');
+        // la cuenta se inyecta para no depender de la que haya guardada en la base de datos
+        $account = new CuentaNube();
+        $drive = new GoogleDrive($account);
+        $this->assertFalse($drive->isConnected(), 'connected-without-refresh-token');
         $this->assertSame('', $drive->accountEmail(), 'unexpected-email');
+
+        $account->refresh_token = 'refresh-de-prueba';
+        $account->email = 'prueba@example.com';
+        $this->assertTrue($drive->isConnected(), 'not-connected-with-refresh-token');
+        $this->assertSame('prueba@example.com', $drive->accountEmail(), 'wrong-email');
     }
 
     public function testTokenExpiryIsDetected(): void
